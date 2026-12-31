@@ -1,27 +1,54 @@
-# Fabrique les installateurs Windows et Mac quand on pousse sur la branche
-# « installateurs », à la demande depuis l'onglet « Actions » de GitHub
-# (avec le choix : tout, windows ou mac), ou pour une étiquette de version (v*).
+# Fabrique les installateurs Windows et Mac, puis publie la version : les
+# Liseuses déjà installées la trouvent et se mettent à jour toutes seules.
+# Se lance depuis l'onglet « Actions » (tout, windows ou mac) ou en poussant sur
+# la branche « installateurs ». La version n'est publiée que lorsque Windows ET
+# Mac sont prêts ; on peut donc relancer un seul des deux s'il a échoué.
+# Le secret TAURI_SIGNING_PRIVATE_KEY signe les mises à jour.
 name: Installateurs
 
 on:
   push:
     branches: [installateurs]
-    tags: ['v*']
   workflow_dispatch:
     inputs:
       plateforme:
         description: 'Fabriquer pour : tout, windows ou mac'
         default: 'tout'
       machine_mac:
-        description: 'Machine Mac de GitHub (macos-15-intel, ou macos-14 / macos-15 si les Mac Intel sont saturés)'
-        default: 'macos-15-intel'
+        description: 'Machine Mac de GitHub (macos-latest, ou macos-15-intel si les Mac à puce Apple sont saturés)'
+        default: 'macos-latest'
 
 permissions:
   contents: write
 
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
 jobs:
+  preparer:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        env:
+          CLE: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          V=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          [ -n "$CLE" ] || { echo "::error::Le secret TAURI_SIGNING_PRIVATE_KEY manque"; exit 1; }
+          if ! BROUILLON=$(gh release view "v$V" --json isDraft --jq .isDraft 2>/dev/null); then
+            gh release create "v$V" --draft --target "$GITHUB_SHA" --title "Liseuse de factures $V" \
+              --notes "Windows : fichier .exe. Mac : fichier .dmg. Les Liseuses déjà installées (0.3.0 ou plus) se mettent à jour toutes seules."
+          elif [ "$BROUILLON" != "true" ]; then
+            echo "::error::La version $V est déjà publiée : augmenter le numéro"; exit 1
+          fi
+
   windows:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.plateforme != 'mac' }}
+    needs: preparer
+    if: ${{ inputs.plateforme != 'mac' }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -30,20 +57,24 @@ jobs:
           node-version: 22
       - uses: dtolnay/rust-toolchain@stable
       - run: npm ci
-      - uses: tauri-apps/tauri-action@v0
+      - run: npx tauri build --bundles nsis
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tagName: v__VERSION__
-          releaseName: 'Liseuse de factures __VERSION__'
-          releaseBody: 'Installateurs pour Windows (.exe ou .msi) et Mac (.dmg).'
-          releaseDraft: true
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+      - shell: bash
+        run: |
+          V=${{ needs.preparer.outputs.version }}
+          cd src-tauri/target/release/bundle/nsis
+          mkdir envoi
+          cp *-setup.exe "envoi/Liseuse-de-factures_${V}_x64-setup.exe"
+          cp *-setup.exe.sig "envoi/Liseuse-de-factures_${V}_x64-setup.exe.sig"
+          gh release upload "v$V" envoi/* --clobber
 
   mac:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.plateforme != 'windows' }}
-    # Machine Mac Intel : les Mac à puce Apple de GitHub sont souvent saturés.
-    # Le .dmg produit est « universel » : il marche sur les Mac Intel et à puce Apple.
-    runs-on: ${{ inputs.machine_mac || 'macos-15-intel' }}
+    needs: preparer
+    if: ${{ inputs.plateforme != 'windows' }}
+    # Le résultat est « universel » : il marche sur les Mac Intel et à puce Apple.
+    runs-on: ${{ inputs.machine_mac || 'macos-latest' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -53,12 +84,32 @@ jobs:
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
       - run: npm ci
-      - uses: tauri-apps/tauri-action@v0
+      - run: npx tauri build --target universal-apple-darwin --bundles app,dmg
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tagName: v__VERSION__
-          releaseName: 'Liseuse de factures __VERSION__'
-          releaseBody: 'Installateurs pour Windows (.exe ou .msi) et Mac (.dmg).'
-          releaseDraft: true
-          args: --target universal-apple-darwin
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+      - run: |
+          V=${{ needs.preparer.outputs.version }}
+          cd src-tauri/target/universal-apple-darwin/release/bundle
+          mkdir envoi
+          cp dmg/*.dmg "envoi/Liseuse-de-factures_${V}_universal.dmg"
+          cp macos/*.app.tar.gz "envoi/Liseuse-de-factures_${V}_universal.app.tar.gz"
+          cp macos/*.app.tar.gz.sig "envoi/Liseuse-de-factures_${V}_universal.app.tar.gz.sig"
+          gh release upload "v$V" envoi/* --clobber
+
+  publier:
+    needs: [preparer, windows, mac]
+    if: ${{ !cancelled() && !failure() && needs.preparer.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          V=${{ needs.preparer.outputs.version }}
+          mapfile -t NOMS < <(gh release view "v$V" --json assets --jq '.assets[].name')
+          mkdir -p signatures
+          gh release download "v$V" --pattern '*.sig' --dir signatures
+          node scripts/publier.mjs signatures "$V" "$GITHUB_REPOSITORY" "${NOMS[@]}"
+          if [ -f signatures/latest.json ]; then
+            gh release upload "v$V" signatures/latest.json --clobber
+            gh release edit "v$V" --draft=false --latest
+          fi

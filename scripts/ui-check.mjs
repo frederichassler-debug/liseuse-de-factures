@@ -223,5 +223,36 @@ ok(!(await page.locator('#loupe').isVisible()), 'loupe cachée hors de la page')
 await page.keyboard.press('Escape');
 ok(!(await page.locator('#loupe-btn').getAttribute('class')).includes(' on'), 'Échap : loupe rangée');
 
+// ---------- Mises à jour automatiques (simulées) ----------
+const restartWith = async (u) => {
+  await page.evaluate((v) => localStorage.setItem('mockUpdate', JSON.stringify(v)), u);
+  await page.reload();
+  await wait(1500);
+};
+const calls = () => page.evaluate(() => window.__mockCalls || []);
+await restartWith({ info: { version: '0.3.1', previous: '0.3.0', updated_from: '0.3.0' }, ready: '0.3.2' });
+ok(/passée de la version 0\.3\.0 à la version 0\.3\.1/.test(await page.textContent('#toast')), 'annonce de la mise à jour faite');
+await wait(4500);
+ok(/version 0\.3\.2 est prête/.test(await page.textContent('#toast')), 'nouvelle version trouvée toute seule');
+await page.click('#menu-btn');
+ok(await page.locator('#update-restart').isVisible() && !(await page.locator('#update-check').isVisible()), 'réglages : bouton « Redémarrer maintenant »');
+await page.screenshot({ path: `${out}/12-mise-a-jour.png` });
+await page.click('#update-back');
+ok((await calls()).length === 0, 'retour en arrière : confirmation demandée');
+await page.click('#update-back');
+await wait(400);
+ok((await calls()).join() === 'rollback', 'retour en arrière lancé après confirmation');
+await page.click('#update-restart');
+await wait(400);
+ok((await calls()).join() === 'rollback,restart', 'redémarrage lancé');
+await restartWith({ info: { version: '0.3.2' }, error: 'pas de connexion' });
+await wait(4500);
+ok(!(await page.locator('#toast').isVisible()), 'sans connexion : aucun message au démarrage');
+await page.click('#menu-btn');
+ok(!(await page.locator('#update-back').isVisible()), 'pas de version précédente : pas de bouton de retour');
+await page.click('#update-check');
+await wait(300);
+ok(/pas de connexion/.test(await page.textContent('#toast')), 'recherche demandée : l\'erreur est affichée');
+
 ok(errors.length === 0, `aucune erreur dans la console${errors.length ? ' : ' + errors.join(' | ') : ''}`);
 await browser.close();

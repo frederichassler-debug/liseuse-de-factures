@@ -41,14 +41,14 @@ Le cahier des charges complet est dans le document « Cahier des charges — Lis
 L'application **ne modifie, ne déplace et ne supprime aucun PDF** : les repères et les notes sont dans ses propres fichiers. Elle n'envoie rien ailleurs qu'iCloud.
 
 
-Ce qui viendra ensuite : comparaison de dossiers différents (étape 3), recherche et OCR (étape 4), sauvegardes, mises à jour automatiques.
+Ce qui viendra ensuite : comparaison de dossiers différents (étape 3), recherche et OCR (étape 4), sauvegardes.
 
 ## Installer l'application
 
 Les installateurs sont fabriqués automatiquement par GitHub (fichier `.github/workflows/build.yml`) :
 
-- Windows : `Liseuse de factures_0.2.0_x64-setup.exe` (ou `.msi`) ;
-- Mac (puces Apple et Intel) : `Liseuse de factures_0.2.0_universal.dmg`.
+- Windows : `Liseuse-de-factures_<version>_x64-setup.exe` ;
+- Mac (puces Apple et Intel) : `Liseuse-de-factures_<version>_universal.dmg`.
 
 L'application n'est pas signée par un certificat payant, donc le système prévient à la **première** ouverture :
 
@@ -57,11 +57,19 @@ L'application n'est pas signée par un certificat payant, donc le système prév
 
 Ensuite, l'application s'ouvre normalement.
 
-### Fabriquer les installateurs
+### Mises à jour automatiques (à partir de la 0.3.0)
 
-1. Mettre ce dossier dans un dépôt GitHub (privé ou public).
-2. Pousser le code sur la branche `installateurs` (ou : onglet *Actions* → *Installateurs* → *Run workflow*).
-3. Au bout d'environ 15 minutes, les installateurs sont dans *Releases* (version brouillon).
+L'application cherche une nouvelle version au démarrage puis toutes les 4 heures, la télécharge et l'installe seule. Sur Mac, elle sert au démarrage suivant ; sur Windows, elle s'installe quand on ferme la liseuse. « Redémarrer » permet de l'utiliser tout de suite. Chaque paquet est signé et vérifié avant l'installation.
+
+Avant chaque changement de version, les repères sont copiés sur l'ordinateur, hors d'iCloud (dossier `avant-mise-a-jour`, 5 dernières copies). ⚙ Réglages › « Revenir à la version … » remet la version précédente ; la version quittée n'est plus installée toute seule.
+
+### Publier une nouvelle version
+
+1. Augmenter le numéro dans `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` et `package.json`.
+2. Onglet *Actions* → *Installateurs* → *Run workflow*.
+3. Quand les paquets Windows et Mac sont prêts tous les deux, la version est publiée et les applications installées se mettent à jour. Si l'un des deux échoue, relancer celui-là seul : rien n'est publié entre-temps.
+
+Le secret `TAURI_SIGNING_PRIVATE_KEY` du dépôt signe les paquets. Sans la clé d'origine, il faudrait réinstaller l'application à la main une fois sur chaque ordinateur.
 
 ## Pour les développeurs
 

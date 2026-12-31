@@ -558,6 +558,12 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(maj::Maj::default())
+        .setup(|app| {
+            maj::at_start(app.handle());
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             scan_tree,
             list_pdfs,
@@ -570,11 +576,18 @@ pub fn run() {
             sync_read,
             sync_write,
             file_fingerprint,
-            relink_files
+            relink_files,
+            maj::update_info,
+            maj::update_check,
+            maj::update_restart,
+            maj::update_on_close,
+            maj::update_rollback
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de la liseuse");
 }
+
+mod maj;
 
 #[cfg(test)]
 mod tests {

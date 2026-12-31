@@ -4,6 +4,7 @@ import { api } from './api.js';
 import { shared } from './shared.js';
 import { initMarks, renderMarksSide, updateMarksUI, decorateCell, drawPins, closePopovers, markTicks } from './marks.js';
 import { initLoupe, updateLoupe, toggleLoupe, loupeOn } from './loupe.js';
+import { initUpdates } from './updates.js';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
 // Un seul « moteur » pdf.js partagé par tous les documents (sinon un par fichier).
@@ -1219,7 +1220,7 @@ async function start() {
   applySide();
   bind();
   initMarks(app);
-  shared.init();
+  shared.init().finally(() => initUpdates(app));
   if (!S.roots.length) {
     const f = await api.startupFolder().catch(() => null);
     if (f) { S.roots.push(f); store.set('roots', S.roots); }

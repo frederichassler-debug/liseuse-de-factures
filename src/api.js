@@ -21,6 +21,8 @@ async function mock(path, params) {
   return r;
 }
 
+const mockUpdate = () => JSON.parse(localStorage.getItem('mockUpdate') || '{}');
+
 export const api = {
   isTauri,
 
@@ -119,11 +121,40 @@ export const api = {
     return null;
   },
 
+  // ----- Mises à jour automatiques (src/updates.js, src-tauri/src/maj.rs) -----
+
+  /** Version en cours, version précédente disponible et version remplacée au démarrage. */
+  async updateInfo() {
+    if (isTauri) return (await t()).invoke('update_info');
+    return { version: 'essai', previous: null, updated_from: null, ...mockUpdate().info };
+  },
+
+  /** Cherche, télécharge et prépare une version plus récente : son numéro, ou null. */
+  async updateCheck(asked, dataDir) {
+    if (isTauri) return (await t()).invoke('update_check', { asked, dataDir });
+    const m = mockUpdate();
+    if (m.error) throw new Error(m.error);
+    return m.ready || null;
+  },
+
+  async updateRestart() {
+    if (isTauri) return (await t()).invoke('update_restart');
+    window.__mockCalls = [...(window.__mockCalls || []), 'restart'];
+  },
+
+  async updateRollback(dataDir) {
+    if (isTauri) return (await t()).invoke('update_rollback', { dataDir });
+    window.__mockCalls = [...(window.__mockCalls || []), 'rollback'];
+  },
+
   /** Appelle fn juste avant la fermeture de la fenêtre (fn peut être asynchrone). */
   async onClose(fn) {
     if (isTauri) {
       const { win } = await t();
-      await win.onCloseRequested(async () => { try { await Promise.race([fn(), new Promise((r) => setTimeout(r, 1500))]); } catch { /* on ferme quand même */ } });
+      await win.onCloseRequested(async () => { try { await Promise.race([fn(), new Promise((r) => setTimeout(r, 1500))]); } catch { /* on ferme quand même */ }
+        // Sous Windows, installe la nouvelle version si elle est prête.
+        try { await tauri.invoke('update_on_close'); } catch { /* ce sera pour la prochaine fois */ }
+      });
       return;
     }
     window.addEventListener('pagehide', () => { fn(); });

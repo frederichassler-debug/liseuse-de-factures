@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Liseuse de factures",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "identifier": "app.liseuse.factures",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -26,7 +26,8 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "msi", "dmg", "app", "deb"],
+    "targets": ["nsis", "dmg", "app", "deb"],
+    "createUpdaterArtifacts": true,
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -41,8 +42,15 @@
       "minimumSystemVersion": "11.0"
     },
     "windows": {
-      "nsis": { "languages": ["French"], "installMode": "currentUser" },
-      "wix": { "language": "fr-FR" }
+      "nsis": { "languages": ["French"], "installMode": "currentUser" }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDlEN0E5QjU0MDhDMzNEMDMKUldRRFBjTUlWSnQ2blhmQ0xTOHJ0bmlPR0JBWXlLMG1ObWNBMVZYQ0Z6aWJBMklndlMzS09WZHUK",
+      "endpoints": ["https://github.com/frederichassler-debug/liseuse-de-factures/releases/latest/download/latest.json"],
+      "requireSignedVersion": true,
+      "windows": { "installMode": "passive" }
     }
   }
 }
