@@ -12,8 +12,8 @@ const files = [
   ['Factures/2025/Pro/Orange', 'Orange Pro', ['2025-01-05', '2025-02-05', '2025-03-05'], 1],
   ['Factures/2025/Perso/Garage', 'Garage du Centre', ['2025-06-21'], 3],
   ['Factures/2025/Perso', 'Librairie Martin', ['2025-05-02'], 1],
-  ['Comptes bancaires/2025/Banque Populaire', 'Banque Populaire', ['2025-01-31', '2025-02-28', '2025-03-31'], 2],
-  ['Comptes bancaires/2025/Crédit Agricole', 'Crédit Agricole', ['2025-01-31', '2025-02-28'], 2],
+  ['Comptes bancaires/2025/Banque Exemple', 'Banque Exemple', ['2025-01-31', '2025-02-28', '2025-03-31'], 2],
+  ['Comptes bancaires/2025/Caisse Modèle', 'Caisse Modèle', ['2025-01-31', '2025-02-28'], 2],
 ];
 
 let n = 0;
