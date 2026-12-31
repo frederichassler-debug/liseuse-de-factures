@@ -83,7 +83,7 @@ jobs:
 
   mac2:
     needs: [preparer, mac]
-    if: ${{ !cancelled() && needs.preparer.result == 'success' && needs.mac.result == 'cancelled' && inputs.plateforme != 'windows' }}
+    if: ${{ !cancelled() && needs.preparer.result == 'success' && needs.mac.result != 'success' && inputs.plateforme != 'windows' }}
     uses: ./.github/workflows/mac.yml
     with:
       machine: macos-15-intel
@@ -91,8 +91,8 @@ jobs:
     secrets: inherit
 
   mac3:
-    needs: [preparer, mac2]
-    if: ${{ !cancelled() && needs.preparer.result == 'success' && needs.mac2.result == 'cancelled' && inputs.plateforme != 'windows' }}
+    needs: [preparer, mac, mac2]
+    if: ${{ !cancelled() && needs.preparer.result == 'success' && needs.mac.result != 'success' && needs.mac2.result != 'success' && inputs.plateforme != 'windows' }}
     uses: ./.github/workflows/mac.yml
     with:
       machine: macos-26
@@ -100,8 +100,8 @@ jobs:
     secrets: inherit
 
   mac4:
-    needs: [preparer, mac3]
-    if: ${{ !cancelled() && needs.preparer.result == 'success' && needs.mac3.result == 'cancelled' && inputs.plateforme != 'windows' }}
+    needs: [preparer, mac, mac2, mac3]
+    if: ${{ !cancelled() && needs.preparer.result == 'success' && needs.mac.result != 'success' && needs.mac2.result != 'success' && needs.mac3.result != 'success' && inputs.plateforme != 'windows' }}
     uses: ./.github/workflows/mac.yml
     with:
       machine: macos-26-intel
@@ -110,7 +110,7 @@ jobs:
 
   publier:
     needs: [preparer, windows, mac, mac2, mac3, mac4]
-    if: ${{ !cancelled() && !failure() && needs.preparer.result == 'success' }}
+    if: ${{ !cancelled() && needs.preparer.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
