@@ -70,35 +70,46 @@ jobs:
           cp *-setup.exe.sig "envoi/Liseuse-de-factures_${V}_x64-setup.exe.sig"
           gh release upload "v$V" envoi/* --clobber
 
+  # GitHub manque souvent de Mac libres et abandonne au bout de 15 minutes : on
+  # essaie alors une autre sorte de machine.
   mac:
     needs: preparer
     if: ${{ inputs.plateforme != 'windows' }}
-    # Le résultat est « universel » : il marche sur les Mac Intel et à puce Apple.
-    runs-on: ${{ inputs.machine_mac || 'macos-latest' }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
-      - run: npm ci
-      - run: npx tauri build --target universal-apple-darwin --bundles app,dmg
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
-      - run: |
-          V=${{ needs.preparer.outputs.version }}
-          cd src-tauri/target/universal-apple-darwin/release/bundle
-          mkdir envoi
-          cp dmg/*.dmg "envoi/Liseuse-de-factures_${V}_universal.dmg"
-          cp macos/*.app.tar.gz "envoi/Liseuse-de-factures_${V}_universal.app.tar.gz"
-          cp macos/*.app.tar.gz.sig "envoi/Liseuse-de-factures_${V}_universal.app.tar.gz.sig"
-          gh release upload "v$V" envoi/* --clobber
+    uses: ./.github/workflows/mac.yml
+    with:
+      machine: ${{ inputs.machine_mac || 'macos-latest' }}
+      version: ${{ needs.preparer.outputs.version }}
+    secrets: inherit
+
+  mac2:
+    needs: [preparer, mac]
+    if: ${{ !cancelled() && needs.preparer.result == 'success' && needs.mac.result == 'cancelled' && inputs.plateforme != 'windows' }}
+    uses: ./.github/workflows/mac.yml
+    with:
+      machine: macos-15-intel
+      version: ${{ needs.preparer.outputs.version }}
+    secrets: inherit
+
+  mac3:
+    needs: [preparer, mac2]
+    if: ${{ !cancelled() && needs.preparer.result == 'success' && needs.mac2.result == 'cancelled' && inputs.plateforme != 'windows' }}
+    uses: ./.github/workflows/mac.yml
+    with:
+      machine: macos-26
+      version: ${{ needs.preparer.outputs.version }}
+    secrets: inherit
+
+  mac4:
+    needs: [preparer, mac3]
+    if: ${{ !cancelled() && needs.preparer.result == 'success' && needs.mac3.result == 'cancelled' && inputs.plateforme != 'windows' }}
+    uses: ./.github/workflows/mac.yml
+    with:
+      machine: macos-26-intel
+      version: ${{ needs.preparer.outputs.version }}
+    secrets: inherit
 
   publier:
-    needs: [preparer, windows, mac]
+    needs: [preparer, windows, mac, mac2, mac3, mac4]
     if: ${{ !cancelled() && !failure() && needs.preparer.result == 'success' }}
     runs-on: ubuntu-latest
     steps:

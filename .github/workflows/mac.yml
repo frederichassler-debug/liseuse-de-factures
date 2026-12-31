@@ -1,0 +1,43 @@
+# Un essai de fabrication pour Mac, sur la machine demandée (appelé par build.yml).
+# Le résultat est « universel » : il marche sur les Mac Intel et à puce Apple.
+name: Mac
+
+on:
+  workflow_call:
+    inputs:
+      machine: { type: string, required: true }
+      version: { type: string, required: true }
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY: { required: true }
+
+permissions:
+  contents: write
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  fabriquer:
+    runs-on: ${{ inputs.machine }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - run: npm ci
+      - run: npx tauri build --target universal-apple-darwin --bundles app,dmg
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+      - run: |
+          V=${{ inputs.version }}
+          cd src-tauri/target/universal-apple-darwin/release/bundle
+          mkdir envoi
+          cp dmg/*.dmg "envoi/Liseuse-de-factures_${V}_universal.dmg"
+          cp macos/*.app.tar.gz "envoi/Liseuse-de-factures_${V}_universal.app.tar.gz"
+          cp macos/*.app.tar.gz.sig "envoi/Liseuse-de-factures_${V}_universal.app.tar.gz.sig"
+          gh release upload "v$V" envoi/* --clobber
