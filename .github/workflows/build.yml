@@ -1,0 +1,64 @@
+# Fabrique les installateurs Windows et Mac quand on pousse sur la branche
+# « installateurs », à la demande depuis l'onglet « Actions » de GitHub
+# (avec le choix : tout, windows ou mac), ou pour une étiquette de version (v*).
+name: Installateurs
+
+on:
+  push:
+    branches: [installateurs]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      plateforme:
+        description: 'Fabriquer pour : tout, windows ou mac'
+        default: 'tout'
+      machine_mac:
+        description: 'Machine Mac de GitHub (macos-15-intel, ou macos-14 / macos-15 si les Mac Intel sont saturés)'
+        default: 'macos-15-intel'
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.plateforme != 'mac' }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm ci
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: v__VERSION__
+          releaseName: 'Liseuse de factures __VERSION__'
+          releaseBody: 'Installateurs pour Windows (.exe ou .msi) et Mac (.dmg).'
+          releaseDraft: true
+
+  mac:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.plateforme != 'windows' }}
+    # Machine Mac Intel : les Mac à puce Apple de GitHub sont souvent saturés.
+    # Le .dmg produit est « universel » : il marche sur les Mac Intel et à puce Apple.
+    runs-on: ${{ inputs.machine_mac || 'macos-15-intel' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - run: npm ci
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: v__VERSION__
+          releaseName: 'Liseuse de factures __VERSION__'
+          releaseBody: 'Installateurs pour Windows (.exe ou .msi) et Mac (.dmg).'
+          releaseDraft: true
+          args: --target universal-apple-darwin
